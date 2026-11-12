@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import logging
 import socket
 import ssl
@@ -42,22 +43,113 @@ log = logging.getLogger(__name__)
 log.setLevel(SRC_LOG_LEVELS["RAG"])
 
 
+# ---------------------------------------------------------------------------
+# 目标地址筛查（对齐 OpenWebUI 0.11.1 对 CVE-2026-87999 的修复思路）
+#
+# 旧实现依赖 validators.ipv4/ipv6 的 private 判定，而 Python 的地址分类会把一些
+# 特殊地址视为 global，例如：
+#   - 168.63.129.16（Azure 平台通道，CVE-2026-87999 的目标）
+#   - fec0::/10（IPv6 site-local）
+#   - ::ffff:0:168.63.129.16（IPv4-translated）等封装形式
+# 因此这里改为逐地址判定：非 global、特殊用途网段、以及显式黑名单一律拒绝。
+# ---------------------------------------------------------------------------
+_BLOCKED_NETWORKS = [
+    ipaddress.ip_network("168.63.129.16/32"),   # Azure 平台通道
+    ipaddress.ip_network("168.63.129.0/24"),
+    ipaddress.ip_network("100.100.100.200/32"),  # 阿里云元数据
+    ipaddress.ip_network("192.0.0.192/32"),      # Oracle Cloud 元数据
+    ipaddress.ip_network("fd00:ec2::254/128"),   # AWS IMDS IPv6
+    ipaddress.ip_network("fec0::/10"),           # IPv6 site-local
+]
+
+
+def _embedded_ipv4(addr):
+    """取出 IPv6 地址内封装的 IPv4（mapped / compatible / 6to4 / teredo / NAT64）。"""
+    if not isinstance(addr, ipaddress.IPv6Address):
+        return []
+    embedded = []
+    if addr.ipv4_mapped:
+        embedded.append(addr.ipv4_mapped)
+    if addr.sixtofour:
+        embedded.append(addr.sixtofour)
+    if addr.teredo:
+        embedded.extend(addr.teredo)
+    packed = addr.packed
+    # v4-compatible 与 NAT64 /96：最后 4 字节就是 IPv4
+    if packed[:12] == b"\x00" * 12 or packed[:12] == b"\x00\x64\xff\x9b" + b"\x00" * 8:
+        embedded.append(ipaddress.IPv4Address(packed[12:]))
+    # NAT64 /48
+    elif packed[:6] == b"\x00\x64\xff\x9b\x00\x01":
+        embedded.append(ipaddress.IPv4Address(bytes((packed[6], packed[7], packed[9], packed[10]))))
+    return embedded
+
+
+def _parse_host_literal(host):
+    """把十进制/八进制/十六进制等数字写法解析成地址（如 2130706433、0177.0.0.1）。"""
+    if not host:
+        return None
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    try:
+        return ipaddress.ip_address(int(host, 0))
+    except (ValueError, TypeError):
+        return None
+
+
+def _is_blocked_address(addr) -> bool:
+    # 封装在 IPv6 里的 IPv4 也要判定
+    for ipv4 in _embedded_ipv4(addr):
+        if _is_blocked_address(ipv4):
+            return True
+    if any(addr in net for net in _BLOCKED_NETWORKS if addr.version == net.version):
+        return True
+    if not addr.is_global:
+        return True
+    if addr.is_private or addr.is_loopback or addr.is_link_local:
+        return True
+    if addr.is_multicast or addr.is_reserved or addr.is_unspecified:
+        return True
+    return False
+
+
 def validate_url(url: Union[str, Sequence[str]]):
     if isinstance(url, str):
         if isinstance(validators.url(url), validators.ValidationError):
             raise ValueError(ERROR_MESSAGES.INVALID_URL)
+
+        # 某些字符会让 urlparse 与实际请求解析出不同的主机
+        # （如 http://127.0.0.1\@1.1.1.1），一律拒绝
+        if any(ch in url for ch in ("\\", "\t", "\n", "\r")):
+            log.warning("Blocked URL with parser-confusing char: %r", url)
+            raise ValueError(ERROR_MESSAGES.INVALID_URL)
+
+        parsed_url = urllib.parse.urlparse(url)
+        if parsed_url.scheme not in ("http", "https"):
+            log.warning("Blocked non-HTTP(S) scheme: %s", parsed_url.scheme)
+            raise ValueError(ERROR_MESSAGES.INVALID_URL)
+
+        hostname = parsed_url.hostname
+        literal = _parse_host_literal(hostname)
+        if literal is not None and _is_blocked_address(literal):
+            log.warning("Blocked obfuscated/blocked host literal: %s", hostname)
+            raise ValueError(ERROR_MESSAGES.INVALID_URL)
+
         if not ENABLE_RAG_LOCAL_WEB_FETCH:
-            # Local web fetch is disabled, filter out any URLs that resolve to private IP addresses
-            parsed_url = urllib.parse.urlparse(url)
-            # Get IPv4 and IPv6 addresses
-            ipv4_addresses, ipv6_addresses = resolve_hostname(parsed_url.hostname)
-            # Check if any of the resolved addresses are private
-            # This is technically still vulnerable to DNS rebinding attacks, as we don't control WebBaseLoader
-            for ip in ipv4_addresses:
-                if validators.ipv4(ip, private=True):
-                    raise ValueError(ERROR_MESSAGES.INVALID_URL)
-            for ip in ipv6_addresses:
-                if validators.ipv6(ip, private=True):
+            try:
+                ipv4_addresses, ipv6_addresses = resolve_hostname(hostname)
+            except (socket.gaierror, UnicodeError) as e:
+                log.warning("Could not resolve host %s: %s", hostname, e)
+                raise ValueError(ERROR_MESSAGES.INVALID_URL) from None
+
+            for ip in list(ipv4_addresses) + list(ipv6_addresses):
+                try:
+                    addr = ipaddress.ip_address(ip)
+                except ValueError:
+                    continue
+                if _is_blocked_address(addr):
+                    log.warning("Blocked non-global or reserved address: %s", ip)
                     raise ValueError(ERROR_MESSAGES.INVALID_URL)
         return True
     elif isinstance(url, Sequence):

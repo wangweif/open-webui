@@ -1468,3 +1468,17 @@ export const validatePasswordStrength = (password: string) => {
 		typeCount
 	};
 };
+
+// 只允许这些协议出现在聊天里的链接上；javascript:/data: 等一律不渲染 href
+const SAFE_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:', 'tel:'];
+
+export const safeLinkUrl = (url: string): string | undefined => {
+	let protocol;
+	try {
+		protocol = new URL(url).protocol;
+	} catch (_) {
+		// 没有协议：浏览器会按当前站点解析，视为安全
+		return url;
+	}
+	return SAFE_LINK_PROTOCOLS.includes(protocol) ? url : undefined;
+};

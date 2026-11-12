@@ -74,4 +74,10 @@ fi
 #  export ENABLE_REALTIME_CHAT_SAVE=true
 #fi
 
-WEBUI_SECRET_KEY="t0p-s3cr3t" exec uvicorn open_webui.main:app --host "$HOST" --port "$PORT" --forwarded-allow-ips '*' --workers "${UVICORN_WORKERS:-1}"
+# 安全基线：不得在此处覆盖 WEBUI_SECRET_KEY。
+# 旧版本用固定值 "t0p-s3cr3t" 启动，使环境变量注入失效，并与 ragflow 共享同一默认密钥。
+if [ -z "$WEBUI_SECRET_KEY" ]; then
+  echo "ERROR: WEBUI_SECRET_KEY 未设置，拒绝以默认密钥启动。" >&2
+  exit 1
+fi
+exec uvicorn open_webui.main:app --host "$HOST" --port "$PORT" --forwarded-allow-ips '*' --workers "${UVICORN_WORKERS:-1}"

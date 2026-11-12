@@ -100,18 +100,6 @@
 		});
 		await setSessionUser(sessionUser);
 	};
-    const guestSignInHandler = async () => {
-        const guestEmail = 'guest@bjzntd.com';
-        const guestPassword = 'bjzntd@123456';
-
-        const sessionUser = await userSignIn(guestEmail, guestPassword).catch((error) => {
-            toast.error(`${error}`);
-            return null;
-        });
-
-        await setSessionUser(sessionUser);
-    };
-
 	const submitHandler = async () => {
 		if (mode === 'ldap') {
 			await ldapSignInHandler();
@@ -480,16 +468,6 @@
 													>
 														{mode === 'signin' ? $i18n.t('Sign up') : $i18n.t('Sign in')}
 													</button>
-													{#if mode === 'signin'}
-														<span class="mx-2">|</span>
-														<button
-																class="font-medium underline"
-																type="button"
-																on:click={guestSignInHandler}
-														>
-															{$i18n.t('游客登录')}
-														</button>
-													{/if}
 												</div>
 											{/if}
 										{/if}

@@ -1,4 +1,5 @@
-# syntax=docker/dockerfile:1
+# 注意：本 Dockerfile 未使用任何需要外部 frontend 的语法（无 --mount=type=cache / heredoc / --link）。
+# 保留 `# syntax` 会让 BuildKit 去镜像仓库拉取 docker/dockerfile:1，在受限/镜像源环境会被 403 卡住。
 # Initialize device type args
 # use build args in the docker build command with --build-arg="BUILDARG=true"
 ARG USE_CUDA=false

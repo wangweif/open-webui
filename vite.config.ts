@@ -118,7 +118,8 @@ export default defineConfig(({ mode }) => {
 		build: {
 			target: 'chrome78',
 			cssTarget: 'chrome78',
-			sourcemap: true,
+			// 安全基线：生产构建不产出 source map（避免源码与常量随产物泄露）
+			sourcemap: process.env.SOURCEMAP === 'true',
 			outDir: (env.PUBLIC_BUILD_TARGET || env.BUILD_TARGET) ? `build-${env.PUBLIC_BUILD_TARGET || env.BUILD_TARGET}` : 'build'
 		},
 		worker: {

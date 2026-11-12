@@ -26,11 +26,6 @@
 
 	export let show = false;
 	
-	// Base64 编码函数
-	const base64Encode = (str: string): string => {
-		return btoa(unescape(encodeURIComponent(str)));
-	};
-
 	// 默认选中的选项卡
 	let selectedTab = 'account';
 	
@@ -697,9 +692,15 @@
 										toast.info('请在PC端使用该功能');
 										return;
 									}
-									const email = base64Encode($user?.email || 'email');
+									// 只移交登录 token；菜单可见性按当前用户角色声明，
+									// 不再把邮箱放进 URL（旧 dbumid 参数仅凭邮箱即可换取登录态）。
 									const token = localStorage.token || '';
-									const src = encodeURIComponent(`${KNOWLEDGE_BASE_URL}?dbumid=${email}&token=${token}`);
+									const menu = $user?.role === 'admin' ? '1' : '0';
+									// token 放在 fragment（#）里：fragment 不会发送到服务端，
+									// 因此不会进入 nginx access log，降低会话被日志泄露的风险。
+									const src = encodeURIComponent(
+										`${KNOWLEDGE_BASE_URL}?menu=${menu}#token=${token}`
+									);
 									goto(`/c/iframe?src=${src}`);
 									show = false;
 								}}

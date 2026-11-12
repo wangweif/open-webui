@@ -64,13 +64,18 @@ def has_access_to_file(
     knowledge_base_id = file.meta.get("collection_name") if file.meta else None
 
     if knowledge_base_id:
-        knowledge_bases = Knowledges.get_knowledge_bases_by_user_id(
-            user.id, access_type
-        )
-        for knowledge_base in knowledge_bases:
-            if knowledge_base.id == knowledge_base_id:
-                has_access = True
-                break
+        # 安全基线（对齐 CVE-2026-109285 的修复）：
+        # 不能只信任 file.meta 里的历史归属，必须确认该文件当前仍在这个知识库里。
+        # 否则文件被移出后，持有旧引用的协作者仍能下载/删除它。
+        knowledge_base = Knowledges.get_knowledge_by_id(id=knowledge_base_id)
+        if knowledge_base and file_id in ((knowledge_base.data or {}).get("file_ids") or []):
+            knowledge_bases = Knowledges.get_knowledge_bases_by_user_id(
+                user.id, access_type
+            )
+            for kb in knowledge_bases:
+                if kb.id == knowledge_base_id:
+                    has_access = True
+                    break
 
     return has_access
 

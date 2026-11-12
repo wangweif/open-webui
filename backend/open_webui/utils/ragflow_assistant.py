@@ -166,11 +166,23 @@ async def create_assistant_for_app(
         return await response.json()
 
 
+def _service_headers() -> dict:
+    """服务身份请求头。
+
+    ragflow 的 /v1/** 接口以 Cookie: token=<JWT> 识别调用者。门户后端调用这些接口时
+    使用固定的服务身份（TENANT_ID），不使用终端用户的身份，便于审计与最小权限收敛。
+    """
+    return {
+        "Content-Type": "application/json",
+        "Cookie": "token=" + create_token(data={"id": TENANT_ID}),
+    }
+
+
 async def get_assistant(assistant_id):
     api_url = f"{KNOWLEDGE_BASE_URL}/v1/dialog/get?dialog_id={assistant_id}"
     
     session = await get_session()
-    headers = {'Content-Type': 'application/json'}
+    headers = _service_headers()
     async with session.get(api_url, headers=headers) as response:
         return await response.json()
 
@@ -178,7 +190,7 @@ async def update_assistant(payload):
     api_url = f"{KNOWLEDGE_BASE_URL}/v1/dialog/set_assistant"
     
     session = await get_session()
-    headers = {'Content-Type': 'application/json'}
+    headers = _service_headers()
     async with session.post(api_url, json=payload, headers=headers) as response:
         return await response.json()
     
@@ -190,7 +202,7 @@ async def get_kbs(kb_ids):
     api_url = f"{KNOWLEDGE_BASE_URL}/v1/kb/get?kb_ids={kb_ids_str}"
     
     session = await get_session()
-    headers = {'Content-Type': 'application/json'}
+    headers = _service_headers()
     async with session.get(api_url, headers=headers) as response:
         return await response.json()
 
@@ -199,7 +211,7 @@ async def get_accessible_kbs(assistant_id):
     api_url = f"{KNOWLEDGE_BASE_URL}/v1/permission/kb/assistant_accessible?assistant_id={assistant_id}"
     
     session = await get_session()
-    headers = {'Content-Type': 'application/json'}
+    headers = _service_headers()
     async with session.get(api_url, headers=headers) as response:
         return await response.json()
 

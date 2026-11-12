@@ -8,7 +8,7 @@
 	const i18n = getContext('i18n');
 
 	import { WEBUI_BASE_URL } from '$lib/constants';
-	import { copyToClipboard, unescapeHtml } from '$lib/utils';
+	import { copyToClipboard, safeLinkUrl, unescapeHtml } from '$lib/utils';
 
 	import Image from '$lib/components/common/Image.svelte';
 	import KatexRenderer from './KatexRenderer.svelte';
@@ -35,14 +35,31 @@
 		{/if}
 	{:else if token.type === 'link'}
 		{#if token.tokens}
-			<a href={token.href} target="_blank" rel="nofollow" title={token.title}>
-				<svelte:self id={`${id}-a`} tokens={token.tokens} {onSourceClick} />
-			</a>
+			{#if safeLinkUrl(token.href)}
+				<a href={safeLinkUrl(token.href)} target="_blank" rel="nofollow" title={token.title}>
+					<svelte:self id={`${id}-a`} tokens={token.tokens} {onSourceClick} />
+				</a>
+			{:else}
+				<!-- 协议不安全时不渲染 href，只显示文本（对齐 0.11.4 的修复） -->
+				<span title={token.title}>
+					<svelte:self id={`${id}-a`} tokens={token.tokens} {onSourceClick} />
+				</span>
+			{/if}
 		{:else}
-			<a href={token.href} target="_blank" rel="nofollow" title={token.title}>{token.text}</a>
+			{#if safeLinkUrl(token.href)}
+				<a href={safeLinkUrl(token.href)} target="_blank" rel="nofollow" title={token.title}
+					>{token.text}</a
+				>
+			{:else}
+				<span title={token.title}>{token.text}</span>
+			{/if}
 		{/if}
 	{:else if token.type === 'image'}
-		<Image src={token.href} alt={token.text} />
+		{#if token.href.startsWith('http://') || token.href.startsWith('https://') || token.href.startsWith('data:image/')}
+			<Image src={token.href} alt={token.text} />
+		{:else}
+			<span class="text-xs">{token.text}</span>
+		{/if}
 	{:else if token.type === 'strong'}
 		<strong><svelte:self id={`${id}-strong`} tokens={token.tokens} {onSourceClick} /></strong>
 	{:else if token.type === 'em'}

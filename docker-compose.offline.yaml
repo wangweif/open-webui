@@ -7,7 +7,7 @@
 # pull_policy: never = 绝不联网拉镜像, 镜像缺失时直接报错而不是去 Docker Hub 拉
 services:
   open-webui:
-    image: open-webui:offline-nkxz
+    image: open-webui/offline-nkxz:0.0.1
     pull_policy: never
     container_name: open-webui
     restart: unless-stopped
@@ -27,6 +27,9 @@ services:
       - 'OPENAI_API_KEYS=;'
       # 建议设置固定密钥, 保持各容器/升级前后一致
       - 'WEBUI_SECRET_KEY=<改成一段随机字符串>'
+      # 安全基线：关闭自助注册；JWT 收敛到 8 小时；RAGFlow 服务端 Key 不得进入前端
+      - 'ENABLE_SIGNUP=false'
+      - 'JWT_EXPIRES_IN=8h'
       # 不使用 RAG 知识库检索: 置为非空值(如 ollama/openai)可跳过启动时下载
       # sentence-transformers embedding 模型(内网离线环境务必设置, 否则会一直尝试联网下载)
       - 'RAG_EMBEDDING_ENGINE=ollama'
