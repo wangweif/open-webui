@@ -124,7 +124,7 @@ def openai_o1_o3_handler(payload):
 router = APIRouter()
 
 # Qwen3 (OpenAI format) direct endpoint
-QWEN3_API_BASE_URL = os.environ.get("QWEN3_API_BASE_URL", "http://192.168.8.88:8005/v1")
+QWEN3_API_BASE_URL = os.environ.get("QWEN3_API_BASE_URL", "http://192.168.8.136:8005/v1")
 QWEN3_API_KEY = os.environ.get("QWEN3_API_KEY", "")
 QWEN3_MODEL_NAME = os.environ.get("QWEN3_MODEL_NAME", "Qwen3:8B")
 
@@ -780,7 +780,7 @@ async def generate_qwen3_chat_completion(
     form_data: dict, user=Depends(get_verified_user)
 ):
     """
-    Call the Qwen3:8B model hosted at 192.168.8.88:8005 using OpenAI-compatible schema.
+    Call the Qwen3:8B model hosted at 192.168.8.136:8005 using OpenAI-compatible schema.
     """
 
     payload = {**form_data}

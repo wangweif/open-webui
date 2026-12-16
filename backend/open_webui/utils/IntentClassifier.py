@@ -51,7 +51,7 @@ class IntentClassifier:
                 "chat_template_kwargs": {"enable_thinking":False}
             })
             try:
-                url = "http://192.168.8.88:8005/v1/chat/completions"
+                url = "http://192.168.8.136:8005/v1/chat/completions"
                 headers = {
                     'Content-Type': 'application/json'
                 }
